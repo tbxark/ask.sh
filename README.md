@@ -35,6 +35,15 @@ ask set-config debug false
 
 You can also edit `~/.config/ask.sh/config.json` directly
 
+### Upgrading the OpenAI default
+
+Without a configured model, the default OpenAI endpoint now uses `gpt-6-luna`.
+Existing model settings are not overwritten. If you use the default OpenAI endpoint
+and `ask get-config api_model` still shows `gpt-5-nano`, run
+`ask set-config api_model gpt-6-luna` after upgrading. If you manage the model only
+through your environment, update `ASK_SH_API_MODEL` instead. Use
+`ask get-config api_endpoint` to check which endpoint is active.
+
 ### View Configuration
 ```bash
 ask get-config api_key
@@ -158,7 +167,7 @@ ask get-config <key>                  # Get configuration value
 
 **Available configuration keys:**
 - `api_key` - API key for LLM service
-- `api_model` - Model name (default: gpt-5-nano)
+- `api_model` - Model name (defaults to gpt-6-luna for the default OpenAI endpoint; other endpoints retain the previous fallback)
 - `api_endpoint` - API endpoint URL (default: OpenAI API)
 - `answer_language` - Response language (default: english)
 - `timeout` - Request timeout in seconds (default: 60)
