@@ -4,9 +4,10 @@ set -o pipefail
 
 VERSION="0.0.3"
 
+OPENAI_CHAT_ENDPOINT="https://api.openai.com/v1/chat/completions"
 api_key=${ASK_SH_API_KEY:-""}
-api_model=${ASK_SH_API_MODEL:-"gpt-5-nano"}
-api_endpoint=${ASK_SH_API_ENDPOINT:-"https://api.openai.com/v1/chat/completions"}
+api_model=${ASK_SH_API_MODEL:-""}
+api_endpoint=${ASK_SH_API_ENDPOINT:-"$OPENAI_CHAT_ENDPOINT"}
 answer_language=${ASK_SH_ANSWER_LANGUAGE:-"english"}
 config_dir=${ASK_SH_CONFIG_DIR:-"$HOME/.config/ask.sh"}
 config_file=${ASK_SH_CONFIG_FILE:-"$config_dir/config.json"}
@@ -79,6 +80,14 @@ escape_json() {
     echo "$input" | sed 's/\\/\\\\/g' | sed 's/"/\\"/g' | sed 's/$/\\n/' | tr -d '\n' | sed 's/\\n$//'
 }
 
+default_api_model() {
+    if [ "$1" = "$OPENAI_CHAT_ENDPOINT" ]; then
+        echo "gpt-6-luna"
+    else
+        echo "gpt-5-nano"
+    fi
+}
+
 send_request() {
     local content="$1"
     
@@ -87,14 +96,20 @@ send_request() {
     
     local escaped_content=$(escape_json "$content")
     
+    local include_temperature=true
+    if [ "$api_endpoint" = "$OPENAI_CHAT_ENDPOINT" ]; then
+        case "$api_model" in
+            gpt-6-luna|gpt-6-luna-*) include_temperature=false ;;
+        esac
+    fi
     local body=$(jq -n \
         --arg content "$escaped_content" \
         --arg model "$api_model" \
+        --argjson include_temperature "$include_temperature" \
         '{
             model: $model,
-            messages: [{"role": "user", "content": $content}],
-            temperature: 0.3
-        }')
+            messages: [{"role": "user", "content": $content}]
+        } + (if $include_temperature then {temperature: 0.3} else {} end)')
     
     log_debug "Request body: $body"
     
@@ -252,6 +267,9 @@ load_config() {
     else
         log_debug "No config file found, using environment variables and defaults"
     fi
+    if [ -z "$api_model" ]; then
+        api_model=$(default_api_model "$api_endpoint")
+    fi
 }
 
 get_config() {
@@ -281,7 +299,11 @@ get_config() {
             echo "$api_key"
             ;;
         api_model)
-            echo "$api_model"
+            if [ -n "$api_model" ]; then
+                echo "$api_model"
+            else
+                default_api_model "$(get_config api_endpoint)"
+            fi
             ;;
         api_endpoint)
             echo "$api_endpoint"
@@ -453,7 +475,7 @@ CONFIGURATION:
 
 CONFIGURATION KEYS:
     api_key          API key for LLM service
-    api_model        Model name (e.g., gpt-5-nano)
+    api_model        Model name (default for OpenAI: gpt-6-luna)
     api_endpoint     API endpoint URL
     answer_language  Language for responses (e.g., english, chinese)
     timeout          Request timeout in seconds (default: 30)
